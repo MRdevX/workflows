@@ -1,0 +1,51 @@
+name: Require secrets
+description: >-
+  Fails before any toolchain work when a secret the job needs is empty, naming every missing
+  one at once. Secrets are read from the environment by name, so pass them in the env block
+  of the step that uses this action.
+
+inputs:
+  required:
+    description: Names of environment variables that must be set, separated by whitespace
+    required: true
+  service-accounts:
+    description: >-
+      Names that must also hold exactly one Google service account key as JSON. Upload
+      actions parse the value minutes in, so a malformed one is caught here instead.
+    required: false
+    default: ""
+  hint:
+    description: Where to fix a missing secret, printed once when any check fails
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Check secrets
+      shell: bash
+      env:
+        REQUIRED: ${{ inputs.required }}
+        SERVICE_ACCOUNTS: ${{ inputs.service-accounts }}
+        HINT: ${{ inputs.hint }}
+      run: |
+        missing=0
+        read -ra required <<< "${REQUIRED//$'\n'/ }"
+        read -ra service_accounts <<< "${SERVICE_ACCOUNTS//$'\n'/ }"
+        for name in "${required[@]}" "${service_accounts[@]}"; do
+          if [ -z "${!name}" ]; then
+            echo "::error::Missing secret: $name"
+            missing=1
+          fi
+        done
+        for name in "${service_accounts[@]}"; do
+          if [ -n "${!name}" ] && ! printf '%s' "${!name}" \
+            | jq -e -s 'length == 1 and (.[0] | has("client_email") and has("private_key"))' >/dev/null 2>&1; then
+            echo "::error::$name is not one valid service account JSON object."
+            missing=1
+          fi
+        done
+        if [ "$missing" = 1 ] && [ -n "$HINT" ]; then
+          echo "::error::$HINT"
+        fi
+        exit "$missing"

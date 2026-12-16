@@ -1,0 +1,15 @@
+name: Main
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Version
+    uses: ./.github/workflows/version.yml
+    permissions:
+      contents: write

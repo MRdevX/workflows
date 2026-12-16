@@ -1,0 +1,4 @@
+rules:
+  # actionlint 1.7 rejects the `$/` form, and inside this repository `./` is the same commit.
+  self-repository:
+    disable: true

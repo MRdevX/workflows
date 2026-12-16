@@ -1,0 +1,44 @@
+name: Setup Terraform
+description: >-
+  Terraform at the version a file pins, without the wrapper so exit codes and stdout pass
+  through, and a provider plugin cache when a lock file is given. Run actions/checkout
+  before this action.
+
+inputs:
+  version-file:
+    description: File holding the Terraform version
+    required: false
+    default: infra/.terraform-version
+  lock-file:
+    description: .terraform.lock.hcl of the root to cache providers for. Empty skips the cache.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    # setup-terraform has no version-file input.
+    - name: Read Terraform version
+      id: version
+      shell: bash
+      env:
+        VERSION_FILE: ${{ inputs.version-file }}
+      run: echo "version=$(tr -d '[:space:]' < "$VERSION_FILE")" >> "$GITHUB_OUTPUT"
+
+    - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+      with:
+        terraform_version: ${{ steps.version.outputs.version }}
+        terraform_wrapper: false
+
+    - name: Point Terraform at the plugin cache
+      if: inputs.lock-file != ''
+      shell: bash
+      run: | # zizmor: ignore[github-env]
+        echo "TF_PLUGIN_CACHE_DIR=$RUNNER_TEMP/terraform-plugin-cache" >> "$GITHUB_ENV"
+        mkdir -p "$RUNNER_TEMP/terraform-plugin-cache"
+
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: inputs.lock-file != ''
+      with:
+        path: ${{ runner.temp }}/terraform-plugin-cache
+        key: terraform-plugins-${{ runner.os }}-${{ hashFiles(inputs.lock-file) }}

@@ -1,0 +1,135 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ACTIONLINT_VERSION: "1.7.12"
+  ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: actionlint
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" -o "$RUNNER_TEMP/actionlint.tar.gz"
+          echo "${ACTIONLINT_SHA256}  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
+
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          advanced-security: false
+
+  actions:
+    name: Actions
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The actions read the repository root, so the fixture workspace moves there.
+      - name: Lay out the fixture
+        run: cp -R test/fixture/. .
+
+      - uses: ./actions/setup-node
+        with:
+          install-filter: fixture-app
+
+      - name: setup-node installed the workspace
+        run: |
+          test "$(node --version | cut -d. -f1)" = "v$(cut -d. -f1 .nvmrc)"
+          pnpm --filter fixture-app run hello
+
+      - uses: ./actions/setup-terraform
+        with:
+          version-file: .terraform-version
+          lock-file: .terraform.lock.hcl
+
+      - name: setup-terraform installed the pinned version
+        run: terraform version -json | jq -e --arg v "$(cat .terraform-version)" '.terraform_version == $v'
+
+      - uses: ./actions/require-secrets
+        env:
+          PRESENT: value
+          ACCOUNT: '{"client_email":"a@b.c","private_key":"k"}'
+        with:
+          required: PRESENT
+          service-accounts: ACCOUNT
+
+      - uses: ./actions/require-secrets
+        id: missing
+        continue-on-error: true
+        env:
+          ACCOUNT: not json
+        with:
+          required: ABSENT
+          service-accounts: ACCOUNT
+          hint: Set it in the repository settings.
+
+      - name: Tags for release-tag
+        run: |
+          set -euo pipefail
+          git fetch --quiet origin main
+          git tag 'fixture@v1.2.3' FETCH_HEAD
+          git tag 'fixture@v9.9.9' "$(git commit-tree -m orphan "$(git rev-parse 'HEAD^{tree}')")"
+
+      - uses: ./actions/release-tag
+        id: on-branch
+        with:
+          tag: fixture@v1.2.3
+
+      - uses: ./actions/release-tag
+        id: off-branch
+        continue-on-error: true
+        with:
+          tag: fixture@v9.9.9
+
+      - uses: ./actions/release-tag
+        id: no-tag
+        with:
+          version-file: package.json
+
+      - name: Actions behaved
+        env:
+          MISSING: ${{ steps.missing.outcome }}
+          OFF_BRANCH: ${{ steps.off-branch.outcome }}
+          ON_BRANCH: ${{ toJSON(steps.on-branch.outputs) }}
+          NO_TAG: ${{ toJSON(steps.no-tag.outputs) }}
+        run: |
+          set -euo pipefail
+          test "$MISSING" = failure
+          test "$OFF_BRANCH" = failure
+          jq -e --arg root "$(git rev-list --max-parents=0 FETCH_HEAD | tail -1)" \
+            '.version == "1.2.3" and .version_code == "1002003" and .base == $root and (.sha | length == 40)' <<< "$ON_BRANCH"
+          jq -e '.version == "0.4.2" and (.base // "") == ""' <<< "$NO_TAG"
+
+  check:
+    name: Reusable check
+    uses: ./.github/workflows/check.yml
+    with:
+      install: false
+      node-version-file: test/fixture/.nvmrc
+      command: |
+        node --version
+        test -f README.md
