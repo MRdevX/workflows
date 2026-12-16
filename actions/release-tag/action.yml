@@ -1,8 +1,8 @@
 name: Release tag
 description: >-
   Resolves what a release builds. With a tag: the tag's commit, refused unless it is
-  reachable from the default branch, the trailing semver of the tag, and the previous
-  published release of the same tag shape as the deploy base. Without one: HEAD and the
+  reachable from the default branch, the trailing semver of the tag, and the published
+  release it follows as the deploy base. Without one: HEAD and the
   version in version-file. Run actions/checkout with fetch-depth 0 before this action.
 
 inputs:
@@ -39,8 +39,8 @@ outputs:
     value: ${{ steps.version.outputs.version_code }}
   base:
     description: >-
-      Previous published release tag with the same prefix, or the root commit when there is
-      none. Empty without a tag.
+      Newest published release with the same tag prefix that the tag's commit descends
+      from, or the root commit when there is none. Empty without a tag.
     value: ${{ steps.base.outputs.base }}
 
 runs:
@@ -109,19 +109,22 @@ runs:
         GH_TOKEN: ${{ inputs.token }}
         TAG: ${{ inputs.tag }}
         VERSION: ${{ steps.version.outputs.version }}
+        SHA: ${{ steps.source.outputs.sha }}
       run: |
         set -euo pipefail
         prefix="${TAG%"$VERSION"}"
-        base=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 100 --json tagName \
+        base=""
+        while IFS= read -r candidate; do
+          if git merge-base --is-ancestor "refs/tags/${candidate}" "$SHA" 2>/dev/null; then
+            base="$candidate"
+            break
+          fi
+        done < <(curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+            "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
           | PREFIX="$prefix" jq -r '
-              [.[].tagName
+              .[] | select(.draft | not) | .tag_name
                 | select(. != env.TAG and startswith(env.PREFIX))
-                | select(.[(env.PREFIX | length):] | test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))
-              ][0] // empty')
-        if [ -n "$base" ] && ! git rev-parse --verify --quiet "refs/tags/${base}" >/dev/null; then
-          echo "::warning::Previous release tag ${base} is not in this checkout; using the root commit."
-          base=""
-        fi
+                | select(.[(env.PREFIX | length):] | test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))')
         if [ -z "$base" ]; then
           base=$(git rev-list --max-parents=0 HEAD | tail -1)
         fi
