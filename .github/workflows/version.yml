@@ -1,0 +1,197 @@
+name: Version
+
+# Call on a push to the default branch. One version commit and its tags for everything
+# merged since the last version (cocogitto, from the caller's cog.toml), then one rolling
+# draft release on the repo-wide tag. Publishing that draft is the caller's switch to ship.
+#
+# The repo-wide tag is cog's tag_prefix followed by X.Y.Z. A monorepo needs
+# generate_mono_repository_global_tag = true; its per-package tags are pushed alongside.
+# The calling job needs `permissions: contents: write`.
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: runs-on as JSON, a label or a list of labels
+        type: string
+        required: false
+        default: '"ubuntu-latest"'
+      before-bump:
+        description: Shell script to run before the bump, such as a release tag repair
+        type: string
+        required: false
+        default: ""
+      release-name:
+        description: Draft title is "<release-name> X.Y.Z"; empty uses the tag
+        type: string
+        required: false
+        default: ""
+    secrets:
+      token:
+        description: >-
+          Token that pushes the version commit and manages the draft. Defaults to the job
+          token; pass one only when the default branch refuses that push.
+        required: false
+    outputs:
+      tag:
+        description: Repo-wide tag at the tip of the branch
+        value: ${{ jobs.version.outputs.tag }}
+      version:
+        description: Semver X.Y.Z of that tag
+        value: ${{ jobs.version.outputs.version }}
+      sha:
+        description: Commit the tag points at
+        value: ${{ jobs.version.outputs.sha }}
+
+permissions:
+  contents: read
+
+env:
+  COG_VERSION: "7.0.0"
+  COG_SHA256_X64: "e03938ff2c4c86d71c00c0f3284dbbe95c5ca76fe34a51f33e945c23010d59bb"
+  COG_SHA256_ARM64: "379949f50c4f8245ef9532913e83f351c048b55e40ebd52ed8a850642c07a753"
+
+jobs:
+  version:
+    name: Version
+    # The version commit's own push must not bump again.
+    if: ${{ !startsWith(github.event.head_commit.message, 'chore(version)') }}
+    runs-on: ${{ fromJSON(inputs.runner) }}
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      # One bump at a time, never cancelled: this job pushes commits and tags.
+      group: version-${{ github.ref }}
+      cancel-in-progress: false
+    outputs:
+      tag: ${{ steps.bump.outputs.tag }}
+      version: ${{ steps.bump.outputs.version }}
+      sha: ${{ steps.bump.outputs.sha }}
+    env:
+      GH_TOKEN: ${{ secrets.token || github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # The branch, not the SHA: cog refuses a detached HEAD, and a re-run should see
+      # everything merged since. Credentials stay: this job pushes.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+          filter: blob:none
+          token: ${{ secrets.token || github.token }}
+          persist-credentials: true # zizmor: ignore[artipacked]
+
+      - name: Install cocogitto
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" != Linux ]; then
+            echo "::error::This workflow installs cocogitto for Linux runners only."
+            exit 1
+          fi
+          if [ "$RUNNER_ARCH" = ARM64 ]; then
+            target=aarch64-unknown-linux-gnu sum="$COG_SHA256_ARM64"
+          else
+            target=x86_64-unknown-linux-musl sum="$COG_SHA256_X64"
+          fi
+          curl -fsSL "https://github.com/cocogitto/cocogitto/releases/download/${COG_VERSION}/cocogitto-${COG_VERSION}-${target}.tar.gz" -o "${RUNNER_TEMP}/cog.tar.gz"
+          echo "${sum}  ${RUNNER_TEMP}/cog.tar.gz" | sha256sum -c -
+          mkdir -p "${RUNNER_TEMP}/bin"
+          tar -xzf "${RUNNER_TEMP}/cog.tar.gz" -C "${RUNNER_TEMP}/bin" --strip-components=1
+          echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"
+
+      - name: Git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Before bump
+        if: inputs.before-bump != ''
+        env:
+          COMMAND: ${{ inputs.before-bump }}
+        run: bash -e -o pipefail -c "$COMMAND"
+
+      - name: Bump and push
+        id: bump
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          prefix=$(sed -nE 's/^tag_prefix[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p' cog.toml | head -1)
+
+          global_tag() {
+            local tag
+            while IFS= read -r tag; do
+              if [[ "$tag" == "$prefix"* && "${tag#"$prefix"}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                echo "$tag"
+                return
+              fi
+            done < <(git tag --points-at HEAD)
+          }
+
+          # A tip that already carries a version is a re-run: nothing to bump, and the
+          # draft below still rolls.
+          tag=$(global_tag)
+          if [ -z "$tag" ]; then
+            before=$(git rev-parse HEAD)
+            cog bump --auto --skip-ci
+            if [ "$(git rev-parse HEAD)" = "$before" ]; then
+              echo "::notice::No feat or fix since the last version; bumping the patch so this merge can ship."
+              cog bump --patch --skip-ci
+            fi
+            tag=$(global_tag)
+            if [ -z "$tag" ]; then
+              echo "::error::cog bump produced no ${prefix}X.Y.Z tag. A monorepo needs generate_mono_repository_global_tag = true in cog.toml."
+              exit 1
+            fi
+            refs=()
+            while IFS= read -r t; do
+              refs+=("refs/tags/$t")
+            done < <(git tag --points-at HEAD)
+            # Atomic, so a branch that moved mid-run leaves nothing half pushed: re-run.
+            git push --atomic origin "HEAD:refs/heads/${BRANCH}" "${refs[@]}"
+          fi
+
+          {
+            echo "tag=$tag"
+            echo "version=${tag#"$prefix"}"
+            echo "sha=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
+          echo "Version \`${tag}\` at \`$(git rev-parse --short HEAD)\`" >> "$GITHUB_STEP_SUMMARY"
+
+      # Exactly one repo-wide draft exists at a time, so there is no stale draft to publish
+      # by accident. Its notes span everything since the last published release.
+      - name: Roll the draft release
+        env:
+          TAG: ${{ steps.bump.outputs.tag }}
+          VERSION: ${{ steps.bump.outputs.version }}
+          RELEASE_NAME: ${{ inputs.release-name }}
+        run: |
+          set -euo pipefail
+          prefix="${TAG%"$VERSION"}"
+          last=""
+          while IFS=$'\t' read -r name draft; do
+            if [[ "$name" != "$prefix"* || ! "${name#"$prefix"}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              continue
+            fi
+            if [ "$draft" = true ]; then
+              echo "Removing superseded draft ${name}"
+              gh release delete "$name" --yes
+            elif [ "$name" = "$TAG" ]; then
+              echo "::notice::${TAG} is already published; no draft to roll."
+              exit 0
+            elif [ -z "$last" ]; then
+              last="$name"
+            fi
+          done < <(gh release list --limit 100 --json tagName,isDraft --jq '.[] | [.tagName, .isDraft] | @tsv')
+
+          title="$TAG"
+          if [ -n "$RELEASE_NAME" ]; then
+            title="$RELEASE_NAME $VERSION"
+          fi
+          args=(--draft --verify-tag --generate-notes --title "$title")
+          if [ -n "$last" ]; then
+            args+=(--notes-start-tag "$last")
+          fi
+          gh release create "$TAG" "${args[@]}"
+          echo "Draft: $(gh release view "$TAG" --json url --jq .url). Publishing it ships. Notes since ${last:-the start}." >> "$GITHUB_STEP_SUMMARY"

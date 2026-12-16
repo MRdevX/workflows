@@ -1,0 +1,67 @@
+name: Check
+
+# One job that checks out the caller, sets up Node and runs the caller's command: the
+# pull-request gate of a project whose checks are one script.
+
+on:
+  workflow_call:
+    inputs:
+      command:
+        description: Shell script to run, with bash -e -o pipefail
+        type: string
+        required: true
+      runner:
+        description: runs-on as JSON, a label or a list of labels
+        type: string
+        required: false
+        default: '"ubuntu-latest"'
+      node-version-file:
+        description: File that pins the Node version
+        type: string
+        required: false
+        default: .nvmrc
+      install:
+        description: Set up pnpm and run a frozen install
+        type: boolean
+        required: false
+        default: true
+      fetch-depth:
+        description: Commits to fetch, 0 for full history
+        type: number
+        required: false
+        default: 1
+      timeout-minutes:
+        type: number
+        required: false
+        default: 15
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check
+    runs-on: ${{ fromJSON(inputs.runner) }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ inputs.fetch-depth }}
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: inputs.install
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ${{ inputs.node-version-file }}
+          cache: ${{ inputs.install && 'pnpm' || '' }}
+
+      - name: Install dependencies
+        if: inputs.install
+        run: pnpm install --frozen-lockfile
+
+      - name: Check
+        env:
+          COMMAND: ${{ inputs.command }}
+        run: bash -e -o pipefail -c "$COMMAND"

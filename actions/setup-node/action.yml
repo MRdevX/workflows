@@ -1,0 +1,62 @@
+name: Setup Node
+description: >-
+  pnpm (version from packageManager), Node from the repository's version file, a frozen
+  install and a .turbo cache. Run actions/checkout before this action.
+
+inputs:
+  node-version-file:
+    description: File that pins the Node version (.nvmrc, .node-version, package.json)
+    required: false
+    default: .nvmrc
+  install-filter:
+    description: >-
+      Workspace package to install with its dependency closure, plus the root. Pass `.` for
+      a root-only install. Empty installs the whole workspace.
+    required: false
+    default: ""
+  ignore-scripts:
+    description: Pass --ignore-scripts to pnpm install when 'true'. Never for a job that builds.
+    required: false
+    default: "false"
+  turbo-cache-key:
+    description: Suffix of the .turbo cache key (defaults to github.sha)
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: ${{ inputs.node-version-file }}
+        cache: pnpm
+
+    - name: Install dependencies
+      shell: bash
+      env:
+        INSTALL_FILTER: ${{ inputs.install-filter }}
+        IGNORE_SCRIPTS: ${{ inputs.ignore-scripts }}
+      run: |
+        set -euo pipefail
+        args=(install --frozen-lockfile)
+        if [ "$IGNORE_SCRIPTS" = "true" ]; then
+          args+=(--ignore-scripts)
+        fi
+        if [ "$INSTALL_FILTER" = "." ]; then
+          args+=(--filter .)
+        elif [ -n "$INSTALL_FILTER" ]; then
+          args+=(--filter "${INSTALL_FILTER}..." --filter .)
+        fi
+        pnpm "${args[@]}"
+
+    # A remote cache (TURBO_TOKEN in the job env) replaces this one.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: env.TURBO_TOKEN == '' && hashFiles('turbo.json') != ''
+      with:
+        path: .turbo
+        key: turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ inputs.turbo-cache-key != '' && inputs.turbo-cache-key || github.sha }}
+        restore-keys: |
+          turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-
+          turbo-${{ runner.os }}-

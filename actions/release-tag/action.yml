@@ -1,0 +1,128 @@
+name: Release tag
+description: >-
+  Resolves what a release builds. With a tag: the tag's commit, refused unless it is
+  reachable from the default branch, the trailing semver of the tag, and the previous
+  published release of the same tag shape as the deploy base. Without one: HEAD and the
+  version in version-file. Run actions/checkout with fetch-depth 0 before this action.
+
+inputs:
+  tag:
+    description: Release tag, empty for a branch build
+    required: false
+    default: ""
+  version-file:
+    description: package.json read for the version when tag is empty
+    required: false
+    default: ""
+  default-branch:
+    description: Branch a release tag must be reachable from
+    required: false
+    default: main
+  hint:
+    description: How to repair a tag that is off the default branch, appended to the error
+    required: false
+    default: ""
+  token:
+    description: Token that can list this repository's releases
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  sha:
+    description: Commit to build
+    value: ${{ steps.source.outputs.sha }}
+  version:
+    description: Semver X.Y.Z
+    value: ${{ steps.version.outputs.version }}
+  version_code:
+    description: MAJOR*1000000 + MINOR*1000 + PATCH, a store build number that only grows
+    value: ${{ steps.version.outputs.version_code }}
+  base:
+    description: >-
+      Previous published release tag with the same prefix, or the root commit when there is
+      none. Empty without a tag.
+    value: ${{ steps.base.outputs.base }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve source commit
+      id: source
+      shell: bash
+      env:
+        TAG: ${{ inputs.tag }}
+        DEFAULT_BRANCH: ${{ inputs.default-branch }}
+        HINT: ${{ inputs.hint }}
+      run: |
+        set -euo pipefail
+        if [ -z "$TAG" ]; then
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        if ! git rev-parse --verify --quiet "refs/tags/${TAG}" >/dev/null; then
+          echo "::error::${TAG} is not a tag in this repository."
+          exit 1
+        fi
+        sha=$(git rev-parse "refs/tags/${TAG}^{commit}")
+        git fetch --quiet origin "$DEFAULT_BRANCH"
+        if ! git merge-base --is-ancestor "$sha" FETCH_HEAD; then
+          echo "::error::Tag ${TAG} points at ${sha}, which is not reachable from origin/${DEFAULT_BRANCH}. ${HINT}"
+          exit 1
+        fi
+        echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+    # The trailing semver is read instead of stripping a prefix, so a tag prefix change does
+    # not break it. The version code is a pure function of the semver: stores reject a
+    # number they have seen, and a run counter resets when a workflow is renamed.
+    - name: Resolve version
+      id: version
+      shell: bash
+      env:
+        TAG: ${{ inputs.tag }}
+        VERSION_FILE: ${{ inputs.version-file }}
+      run: |
+        set -euo pipefail
+        if [ -n "$TAG" ]; then
+          version=$(sed -E 's/^(.*[^0-9.])?([0-9]+\.[0-9]+\.[0-9]+)$/\2/' <<< "$TAG")
+        else
+          version=$(jq -r .version "$VERSION_FILE")
+        fi
+        if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "::error::Cannot read a version from '${TAG:-$VERSION_FILE}'."
+          exit 1
+        fi
+        IFS=. read -r major minor patch <<< "$version"
+        if (( minor > 999 || patch > 999 )); then
+          echo "::error::Version ${version} overflows the version code layout (minor and patch cap at 999)."
+          exit 1
+        fi
+        {
+          echo "version=$version"
+          echo "version_code=$(( major * 1000000 + minor * 1000 + patch ))"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Resolve deploy base
+      id: base
+      if: inputs.tag != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        TAG: ${{ inputs.tag }}
+        VERSION: ${{ steps.version.outputs.version }}
+      run: |
+        set -euo pipefail
+        prefix="${TAG%"$VERSION"}"
+        base=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 100 --json tagName \
+          | PREFIX="$prefix" jq -r '
+              [.[].tagName
+                | select(. != env.TAG and startswith(env.PREFIX))
+                | select(.[(env.PREFIX | length):] | test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))
+              ][0] // empty')
+        if [ -n "$base" ] && ! git rev-parse --verify --quiet "refs/tags/${base}" >/dev/null; then
+          echo "::warning::Previous release tag ${base} is not in this checkout; using the root commit."
+          base=""
+        fi
+        if [ -z "$base" ]; then
+          base=$(git rev-list --max-parents=0 HEAD | tail -1)
+        fi
+        echo "base=$base" >> "$GITHUB_OUTPUT"

@@ -1,0 +1,13 @@
+tag_prefix = "v"
+ignore_merge_commits = true
+branch_whitelist = ["main"]
+skip_ci = "[skip ci]"
+
+[changelog]
+remote = "github.com"
+owner = "MRdevX"
+repository = "workflows"
+template = "remote"
+
+[commit_types]
+chore = { changelog_title = "Miscellaneous Chores", omit_from_changelog = true }
