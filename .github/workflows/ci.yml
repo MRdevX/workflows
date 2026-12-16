@@ -92,7 +92,7 @@ jobs:
           set -euo pipefail
           git fetch --quiet origin main
           git tag 'fixture@v1.2.3' FETCH_HEAD
-          git tag 'fixture@v9.9.9' "$(git commit-tree -m orphan "$(git rev-parse 'HEAD^{tree}')")"
+          git tag 'fixture@v9.9.9' "$(git -c user.name=ci -c user.email=ci@example.invalid commit-tree -m orphan "$(git rev-parse 'HEAD^{tree}')")"
 
       - uses: ./actions/release-tag
         id: on-branch
