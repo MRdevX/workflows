@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [v0.1.1](https://github.com/MRdevX/workflows/compare/f39ff9b2b0dc84027bde8a4a9ccf1d6c10b3d413..v0.1.1) - 2026-12-16
+#### Bug Fixes
+- (**release-tag**) take the deploy base from the newest published release the tag descends from (#2) - ([f39ff9b](https://github.com/MRdevX/workflows/commit/f39ff9b2b0dc84027bde8a4a9ccf1d6c10b3d413)) - Mahdi Rashidi
+
+- - -
+
 ## [v0.1.0](https://github.com/MRdevX/workflows/compare/0ea8897b13d0f4150eb0a7f741c7b95eee9ffc90..v0.1.0) - 2026-12-16
 #### Features
 - add shared setup, release and check actions with a cog version workflow (#1) - ([79a1a07](https://github.com/MRdevX/workflows/commit/79a1a07c1d36eda2da1bbbecbecc5fc51e6958e9)) - Mahdi Rashidi
