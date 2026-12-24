@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [v0.4.0](https://github.com/MRdevX/workflows/compare/e5fbf4d1a4cf609fa945427d1999dc15bf175091..v0.4.0) - 2026-12-24
+#### Features
+- (**capo-sync**) mint a github app token for the sync pull request (#7) - ([e5fbf4d](https://github.com/MRdevX/workflows/commit/e5fbf4d1a4cf609fa945427d1999dc15bf175091)) - Mahdi Rashidi
+
+- - -
+
 ## [v0.3.0](https://github.com/MRdevX/workflows/compare/709575c0a090130e4e3529c9cf950a06933db561..v0.3.0) - 2026-12-24
 #### Features
 - (**capo-sync**) keep one pull request open with the latest capo sync (#6) - ([709575c](https://github.com/MRdevX/workflows/commit/709575c0a090130e4e3529c9cf950a06933db561)) - Mahdi Rashidi
