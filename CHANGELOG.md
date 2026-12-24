@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [v0.1.2](https://github.com/MRdevX/workflows/compare/e0c34f7e40fda935aea2dedce1302d5c838017ed..v0.1.2) - 2026-12-24
+#### Bug Fixes
+- let version.yml patch when cog bump --auto finds no feat or fix (#3) - ([e0c34f7](https://github.com/MRdevX/workflows/commit/e0c34f7e40fda935aea2dedce1302d5c838017ed)) - Mahdi Rashidi, Cursor Agent
+
+- - -
+
 ## [v0.1.1](https://github.com/MRdevX/workflows/compare/f39ff9b2b0dc84027bde8a4a9ccf1d6c10b3d413..v0.1.1) - 2026-12-16
 #### Bug Fixes
 - (**release-tag**) take the deploy base from the newest published release the tag descends from (#2) - ([f39ff9b](https://github.com/MRdevX/workflows/commit/f39ff9b2b0dc84027bde8a4a9ccf1d6c10b3d413)) - Mahdi Rashidi
