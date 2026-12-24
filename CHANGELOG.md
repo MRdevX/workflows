@@ -2,6 +2,10 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [v0.2.1](https://github.com/MRdevX/workflows/compare/4ade7c1a378dcde4d18f2f4105369d2a8d397737..v0.2.1) - 2026-12-24
+
+- - -
+
 ## [v0.2.0](https://github.com/MRdevX/workflows/compare/ea1b7b507b0015f5144299cd3fc7f71fb4397246..v0.2.0) - 2026-12-24
 #### Features
 - run check.yml through the shared setup-node action (#4) - ([ea1b7b5](https://github.com/MRdevX/workflows/commit/ea1b7b507b0015f5144299cd3fc7f71fb4397246)) - Mahdi Rashidi, Cursor Agent
