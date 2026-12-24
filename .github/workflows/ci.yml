@@ -133,3 +133,33 @@ jobs:
       command: |
         node --version
         test -f README.md
+
+  version:
+    name: Version fallback
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      COG_VERSION: "7.0.0"
+      COG_SHA256_X64: "e03938ff2c4c86d71c00c0f3284dbbe95c5ca76fe34a51f33e945c23010d59bb"
+      COG_SHA256_ARM64: "379949f50c4f8245ef9532913e83f351c048b55e40ebd52ed8a850642c07a753"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install cocogitto
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_ARCH" = ARM64 ]; then
+            target=aarch64-unknown-linux-gnu sum="$COG_SHA256_ARM64"
+          else
+            target=x86_64-unknown-linux-musl sum="$COG_SHA256_X64"
+          fi
+          curl -fsSL "https://github.com/cocogitto/cocogitto/releases/download/${COG_VERSION}/cocogitto-${COG_VERSION}-${target}.tar.gz" -o "${RUNNER_TEMP}/cog.tar.gz"
+          echo "${sum}  ${RUNNER_TEMP}/cog.tar.gz" | sha256sum -c -
+          mkdir -p "${RUNNER_TEMP}/bin"
+          tar -xzf "${RUNNER_TEMP}/cog.tar.gz" -C "${RUNNER_TEMP}/bin" --strip-components=1
+          echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"
+
+      - name: Patch fallback when a merge has no feat or fix
+        run: python3 test/version/fallback.py

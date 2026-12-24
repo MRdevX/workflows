@@ -134,7 +134,16 @@ jobs:
           tag=$(global_tag)
           if [ -z "$tag" ]; then
             before=$(git rev-parse HEAD)
-            cog bump --auto --skip-ci
+            # cog bump --auto exits 0 and leaves HEAD unchanged when conventional
+            # commits since the last version are not a feat or fix. It exits
+            # non-zero when it finds no conventional feat, fix, or breaking
+            # commit at all. Keep going in both cases so the patch fallback
+            # below can still run. A failure that already moved HEAD is real.
+            if ! cog bump --auto --skip-ci; then
+              if [ "$(git rev-parse HEAD)" != "$before" ]; then
+                exit 1
+              fi
+            fi
             if [ "$(git rev-parse HEAD)" = "$before" ]; then
               echo "::notice::No feat or fix since the last version; bumping the patch so this merge can ship."
               cog bump --patch --skip-ci
