@@ -1,6 +1,6 @@
 # workflows
 
-Shared GitHub Actions for pnpm and Node projects: four composite actions and two reusable
+Shared GitHub Actions for pnpm and Node projects: four composite actions and three reusable
 workflows. Nothing here names a project, a host, a runner or a secret; a project passes its
 own.
 
@@ -85,9 +85,36 @@ from the job token. Outputs: `tag`, `version`, `sha`.
 In `cog.toml`: `skip_ci = "[skip ci]"`, and for a monorepo
 `generate_mono_repository_global_tag = true`.
 
+### `capo-sync.yml`
+
+```yaml
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  capo:
+    uses: MRdevX/workflows/.github/workflows/capo-sync.yml@<sha> # v0.3.0
+    secrets:
+      token: ${{ secrets.CAPO_SYNC_TOKEN }}
+```
+
+Runs the caller's capo sync (`node scripts/house-rules.mjs sync` by default) against capo's
+latest `main` and keeps one pull request open from the `capo-sync` branch, retitled
+`chore(agents): sync capo <sha>` on each run. Nothing changed, nothing opened.
+
+Secret `token` (required): it pushes the branch and opens the pull request, so it needs
+contents and pull-requests write. Pass a GitHub App installation token or a fine-grained
+token: a pull request opened with the job token runs no CI. Inputs: `runner`, `command`,
+`branch`.
+
 ## Choosing a runner
 
-Both workflows take `runner`: the `runs-on` value as JSON. GitHub has no fallback from a
+Each workflow takes `runner`: the `runs-on` value as JSON. GitHub has no fallback from a
 self-hosted runner to a hosted one, so keep the choice in a repository variable and flip it
 when the machine is away:
 
