@@ -107,7 +107,8 @@ its code on your machine.
 
 ## Working on this repo
 
-`actionlint` before pushing. CI lints with actionlint and zizmor and runs every action
-against [`test/fixture`](test/fixture). Third-party actions are pinned to a full SHA at their
+`actionlint` before pushing. CI lints with actionlint and zizmor, runs every action
+against [`test/fixture`](test/fixture), and checks that `version.yml` still patches a merge
+with no `feat` or `fix`. Third-party actions are pinned to a full SHA at their
 latest release. Commits are conventional; merging to `main` rolls the draft, and publishing
 it is the release.
