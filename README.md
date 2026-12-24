@@ -98,19 +98,22 @@ permissions:
 
 jobs:
   capo:
-    uses: MRdevX/workflows/.github/workflows/capo-sync.yml@<sha> # v0.3.0
+    uses: MRdevX/workflows/.github/workflows/capo-sync.yml@<sha> # v0.4.0
+    with:
+      app-client-id: ${{ vars.CAPO_SYNC_APP_CLIENT_ID }}
     secrets:
-      token: ${{ secrets.CAPO_SYNC_TOKEN }}
+      app-private-key: ${{ secrets.CAPO_SYNC_APP_PRIVATE_KEY }}
 ```
 
 Runs the caller's capo sync (`node scripts/house-rules.mjs sync` by default) against capo's
 latest `main` and keeps one pull request open from the `capo-sync` branch, retitled
 `chore(agents): sync capo <sha>` on each run. Nothing changed, nothing opened.
 
-Secret `token` (required): it pushes the branch and opens the pull request, so it needs
-contents and pull-requests write. Pass a GitHub App installation token or a fine-grained
-token: a pull request opened with the job token runs no CI. Inputs: `runner`, `command`,
-`branch`.
+A pull request opened with the job token runs no CI, so pass a GitHub App: `app-client-id`
+and the `app-private-key` secret. The job mints a token for the calling repository only, with
+contents and pull-requests write. Install the App on every owner whose repos call this. Or pass
+a `token` secret with the same permissions. Inputs: `runner`, `command`, `branch`,
+`app-client-id`.
 
 ## Choosing a runner
 
