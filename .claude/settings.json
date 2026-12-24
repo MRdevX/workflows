@@ -1,0 +1,131 @@
+{
+  "extraKnownMarketplaces": {
+    "capo": {
+      "source": {
+        "source": "github",
+        "repo": "MRdevX/capo"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "capo@capo": true
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.agents/cloud-session-start.sh\"",
+            "timeout": 600
+          }
+        ]
+      },
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.agents/hooks/post-compact.sh\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.agents/hooks/guard-bash.sh\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.agents/hooks/format-on-edit.sh\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "deny": [
+      "Bash(git push --force*)",
+      "Bash(git push * --force*)",
+      "Bash(git push -f *)",
+      "Bash(git push * -f)",
+      "Bash(git push * -f *)",
+      "Bash(git push * +*)",
+      "Bash(git push * main)",
+      "Bash(git push * main *)",
+      "Bash(git push *:main)",
+      "Bash(git push *:main *)",
+      "Bash(git push *refs/heads/main)",
+      "Bash(git push *refs/heads/main *)",
+      "Bash(git push * master)",
+      "Bash(git push * master *)",
+      "Bash(git push *:master)",
+      "Bash(git push *:master *)",
+      "Bash(git push *refs/heads/master)",
+      "Bash(git push *refs/heads/master *)",
+      "Bash(wrangler deploy *)",
+      "Bash(* wrangler deploy)",
+      "Bash(* wrangler deploy *)",
+      "Bash(wrangler d1 * --remote*)",
+      "Bash(* wrangler d1 * --remote*)",
+      "Bash(terraform apply *)",
+      "Bash(terraform * apply)",
+      "Bash(terraform * apply *)",
+      "Bash(terraform destroy *)",
+      "Bash(terraform * destroy)",
+      "Bash(terraform * destroy *)",
+      "Bash(tofu apply *)",
+      "Bash(tofu * apply)",
+      "Bash(tofu * apply *)",
+      "Bash(tofu destroy *)",
+      "Bash(tofu * destroy)",
+      "Bash(tofu * destroy *)",
+      "Bash(terragrunt apply *)",
+      "Bash(terragrunt * apply)",
+      "Bash(terragrunt * apply *)",
+      "Bash(terragrunt destroy *)",
+      "Bash(terragrunt * destroy)",
+      "Bash(terragrunt * destroy *)",
+      "Bash(kubectl apply *)",
+      "Bash(kubectl create *)",
+      "Bash(kubectl replace *)",
+      "Bash(kubectl delete *)",
+      "Bash(kubectl exec *)",
+      "Bash(kubectl run *)",
+      "Bash(kubectl edit *)",
+      "Bash(kubectl patch *)",
+      "Bash(kubectl set *)",
+      "Bash(kubectl label *)",
+      "Bash(kubectl annotate *)",
+      "Bash(kubectl scale *)",
+      "Bash(kubectl drain *)",
+      "Bash(kubectl cordon *)",
+      "Bash(kubectl rollout restart *)",
+      "Bash(kubectl rollout undo *)",
+      "Bash(helm upgrade *)",
+      "Bash(helm install *)",
+      "Bash(helm uninstall *)",
+      "Bash(helm delete *)",
+      "Bash(helm rollback *)",
+      "Bash(gcloud * deploy)",
+      "Bash(gcloud * deploy *)",
+      "Bash(gcloud * delete)",
+      "Bash(gcloud * delete *)"
+    ]
+  }
+}
