@@ -26,13 +26,33 @@ jobs:
         with:
           persist-credentials: false
 
+      # check.yml checks out the caller root, so the fixture workspace is also at the root.
+      - name: Root fixture matches test/fixture
+        run: |
+          set -euo pipefail
+          diff -q .nvmrc test/fixture/.nvmrc
+          diff -q .node-version test/fixture/.node-version
+          diff -q package.json test/fixture/package.json
+          diff -q pnpm-lock.yaml test/fixture/pnpm-lock.yaml
+          diff -q pnpm-workspace.yaml test/fixture/pnpm-workspace.yaml
+          diff -q turbo.json test/fixture/turbo.json
+          diff -q packages/app/package.json test/fixture/packages/app/package.json
+
       - name: actionlint
         run: |
           set -euo pipefail
           curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" -o "$RUNNER_TEMP/actionlint.tar.gz"
           echo "${ACTIONLINT_SHA256}  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
-          "$RUNNER_TEMP/actionlint" -color
+          # actionlint 1.7.12 rejects `$/` self-repository references. Rewrite those
+          # `uses:` lines to `./` in a copy so local action inputs are still checked.
+          lint_root="$RUNNER_TEMP/actionlint-src"
+          mkdir -p "$lint_root"
+          git archive --format=tar HEAD | tar -xf - -C "$lint_root"
+          git -C "$lint_root" init -q
+          find "$lint_root" -type f \( -name '*.yml' -o -name '*.yaml' \) -print0 \
+            | xargs -0 sed -i 's|uses: \$/|uses: ./|g'
+          (cd "$lint_root" && "$RUNNER_TEMP/actionlint" -color)
 
       - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         with:
@@ -59,6 +79,16 @@ jobs:
       - name: setup-node installed the workspace
         run: |
           test "$(node --version | cut -d. -f1)" = "v$(cut -d. -f1 .nvmrc)"
+          pnpm --filter fixture-app run hello
+
+      - uses: ./actions/setup-node
+        with:
+          node-version-file: .node-version
+          install-filter: fixture-app
+
+      - name: setup-node reads a non-default version file
+        run: |
+          test "$(node --version | cut -d. -f1)" = "v$(cut -d. -f1 .node-version)"
           pnpm --filter fixture-app run hello
 
       - uses: ./actions/setup-terraform
@@ -126,6 +156,15 @@ jobs:
 
   check:
     name: Reusable check
+    uses: ./.github/workflows/check.yml
+    with:
+      node-version-file: .node-version
+      command: |
+        test "$(node --version | cut -d. -f1)" = "v$(cut -d. -f1 .node-version)"
+        pnpm --filter fixture-app run hello
+
+  check-node:
+    name: Reusable check without install
     uses: ./.github/workflows/check.yml
     with:
       install: false

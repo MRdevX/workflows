@@ -1,7 +1,9 @@
 name: Check
 
 # One job that checks out the caller, sets up Node and runs the caller's command: the
-# pull-request gate of a project whose checks are one script.
+# pull-request gate of a project whose checks are one script. Install uses this
+# repository's setup-node action so the check gets the same pnpm install, filter and
+# cache behavior as other jobs.
 
 on:
   workflow_call:
@@ -21,7 +23,7 @@ on:
         required: false
         default: .nvmrc
       install:
-        description: Set up pnpm and run a frozen install
+        description: Set up pnpm with setup-node and run a frozen install
         type: boolean
         required: false
         default: true
@@ -49,17 +51,17 @@ jobs:
           fetch-depth: ${{ inputs.fetch-depth }}
           persist-credentials: false
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # `$/` resolves in this repository at the running commit. `./` would look in the
+      # caller's checkout, so a reusable workflow cannot use it for this action.
+      - uses: $/actions/setup-node
         if: inputs.install
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ${{ inputs.node-version-file }}
-          cache: ${{ inputs.install && 'pnpm' || '' }}
 
-      - name: Install dependencies
-        if: inputs.install
-        run: pnpm install --frozen-lockfile
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: ${{ !inputs.install }}
+        with:
+          node-version-file: ${{ inputs.node-version-file }}
 
       - name: Check
         env:

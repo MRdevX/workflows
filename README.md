@@ -16,7 +16,9 @@ Reference by commit SHA, with the version as a comment. Dependabot's `github-act
 ecosystem keeps the pin current.
 
 ```yaml
-- uses: MRdevX/workflows/actions/setup-node@<sha> # v1.0.0
+- uses: MRdevX/workflows/actions/setup-node@<sha> # v0.1.2
+  with:
+    node-version-file: .nvmrc
 ```
 
 A private repository under another owner can use this repo because it is public. An
@@ -43,13 +45,15 @@ with the same tag prefix, the ref an affected-only deploy diffs against.
 ```yaml
 jobs:
   check:
-    uses: MRdevX/workflows/.github/workflows/check.yml@<sha> # v1.0.0
+    uses: MRdevX/workflows/.github/workflows/check.yml@<sha> # v0.1.2
     with:
       command: pnpm gate
+      node-version-file: .nvmrc
 ```
 
-Inputs: `command` (required), `runner`, `node-version-file`, `install` (pnpm frozen install,
-default true), `fetch-depth`, `timeout-minutes`.
+Inputs: `command` (required), `runner`, `node-version-file`, `install` (`setup-node` frozen
+install, default true), `fetch-depth`, `timeout-minutes`. When `install` is true, the job
+runs [`setup-node`](actions/setup-node/action.yml).
 
 ### `version.yml`
 
@@ -63,7 +67,7 @@ permissions:
 
 jobs:
   version:
-    uses: MRdevX/workflows/.github/workflows/version.yml@<sha> # v1.0.0
+    uses: MRdevX/workflows/.github/workflows/version.yml@<sha> # v0.1.2
     permissions:
       contents: write
 ```
