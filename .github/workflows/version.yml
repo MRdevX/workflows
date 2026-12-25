@@ -7,6 +7,11 @@ name: Version
 # The repo-wide tag is cog's tag_prefix followed by X.Y.Z. A monorepo needs
 # generate_mono_repository_global_tag = true; its per-package tags are pushed alongside.
 # The calling job needs `permissions: contents: write`.
+#
+# A default branch that requires status checks refuses the job token's push. The caller then
+# passes a GitHub App that is a bypass actor of that rule (app-client-id and secret
+# app-private-key; the job mints a token for this repository only, with contents write) or a
+# token. The version commit carries [skip ci], so its push starts no workflow.
 
 on:
   workflow_call:
@@ -26,11 +31,21 @@ on:
         type: string
         required: false
         default: ""
+      app-client-id:
+        description: >-
+          Client ID of the GitHub App that pushes the version commit and manages the draft,
+          when the default branch refuses the job token's push
+        type: string
+        required: false
+        default: ""
     secrets:
+      app-private-key:
+        description: Private key of that GitHub App
+        required: false
       token:
         description: >-
-          Token that pushes the version commit and manages the draft. Defaults to the job
-          token; pass one only when the default branch refuses that push.
+          Token that pushes the version commit and manages the draft, when no App is passed.
+          Defaults to the job token; pass one only when the default branch refuses that push.
         required: false
     outputs:
       tag:
@@ -69,9 +84,18 @@ jobs:
       version: ${{ steps.bump.outputs.version }}
       sha: ${{ steps.bump.outputs.sha }}
     env:
-      GH_TOKEN: ${{ secrets.token || github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - name: App token
+        id: app
+        if: inputs.app-client-id != ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ inputs.app-client-id }}
+          private-key: ${{ secrets.app-private-key }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+
       # The branch, not the SHA: cog refuses a detached HEAD, and a re-run should see
       # everything merged since. Credentials stay: this job pushes.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -79,7 +103,7 @@ jobs:
           ref: ${{ github.ref_name }}
           fetch-depth: 0
           filter: blob:none
-          token: ${{ secrets.token || github.token }}
+          token: ${{ steps.app.outputs.token || secrets.token || github.token }}
           persist-credentials: true # zizmor: ignore[artipacked]
 
       - name: Install cocogitto
@@ -108,6 +132,7 @@ jobs:
       - name: Before bump
         if: inputs.before-bump != ''
         env:
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.token || github.token }}
           COMMAND: ${{ inputs.before-bump }}
         run: bash -e -o pipefail -c "$COMMAND"
 
@@ -172,6 +197,7 @@ jobs:
       # by accident. Its notes span everything since the last published release.
       - name: Roll the draft release
         env:
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.token || github.token }}
           TAG: ${{ steps.bump.outputs.tag }}
           VERSION: ${{ steps.bump.outputs.version }}
           RELEASE_NAME: ${{ inputs.release-name }}

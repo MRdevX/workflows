@@ -79,8 +79,13 @@ repo-wide tag. Publish the draft to ship; trigger your release workflow on
 `release: published`.
 
 Inputs: `runner`, `before-bump` (a script, for example a tag repair), `release-name` (draft
-title becomes `<name> X.Y.Z`). Secret `token`, only when the default branch refuses a push
-from the job token. Outputs: `tag`, `version`, `sha`.
+title becomes `<name> X.Y.Z`), `app-client-id`. Outputs: `tag`, `version`, `sha`.
+
+A default branch that requires status checks refuses the job token's push. Pass a GitHub App
+that is a bypass actor of that rule: `app-client-id` and the `app-private-key` secret. The job
+mints a token for the calling repository only, with contents write. Without an App, pass a
+`token` secret that may push. The version commit carries `[skip ci]`, so its push starts no
+workflow.
 
 In `cog.toml`: `skip_ci = "[skip ci]"`, and for a monorepo
 `generate_mono_repository_global_tag = true`.
