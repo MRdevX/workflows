@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [v0.5.0](https://github.com/MRdevX/workflows/compare/634c8982c756ecc2f6358d9d1150a251864c4f39..v0.5.0) - 2026-12-25
+#### Features
+- (**version**) mint a github app token for the version push (#9) - ([634c898](https://github.com/MRdevX/workflows/commit/634c8982c756ecc2f6358d9d1150a251864c4f39)) - Mahdi Rashidi
+
+- - -
+
 ## [v0.4.1](https://github.com/MRdevX/workflows/compare/d6a437ae3f645a1acd6bd065d7c815244e5e8dec..v0.4.1) - 2026-12-24
 #### Documentation
 - (**agents**) onboard the repository to the house rules (#8) - ([d6a437a](https://github.com/MRdevX/workflows/commit/d6a437ae3f645a1acd6bd065d7c815244e5e8dec)) - Mahdi Rashidi, Claude
